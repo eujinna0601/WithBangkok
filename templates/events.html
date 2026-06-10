@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+{% block title %}전국 행사정보{% endblock %}
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+  <h1><i class="bi bi-calendar-event me-2"></i>전국 행사정보</h1>
+  <span class="text-muted" style="font-size:13px;">한국관광공사 Tour API</span>
+</div>
+
+<!-- 검색 필터 -->
+<div class="card mb-4">
+  <div class="card-body py-3">
+    <form method="GET" action="{{ url_for('events') }}" class="row g-2 align-items-end">
+      <div class="col-auto">
+        <label class="form-label mb-1" style="font-size:12px;">조회 월</label>
+        <select name="search_month" class="form-select form-select-sm" style="min-width:120px;"
+                onchange="this.form.submit()">
+          {% for val, label in month_options %}
+            <option value="{{ val }}" {% if search_month == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label mb-1" style="font-size:12px;">지역</label>
+        <select name="area_code" class="form-select form-select-sm" style="min-width:110px;"
+                onchange="this.form.submit()">
+          {% for code, name in area_codes %}
+            <option value="{{ code }}" {% if area_code == code %}selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label mb-1" style="font-size:12px;">행사명/장소 검색</label>
+        <input type="text" name="keyword" class="form-control form-control-sm"
+               placeholder="예) 축제, 마산" value="{{ keyword }}" style="min-width:160px;">
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-search me-1"></i>조회
+        </button>
+        <a href="{{ url_for('events') }}" class="btn btn-outline-secondary btn-sm ms-1">초기화</a>
+      </div>
+      {% if total_count > 0 %}
+      <div class="col-auto ms-auto">
+        <span class="text-muted" style="font-size:13px;">총 <strong>{{ total_count }}</strong>건</span>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+
+{% if error_msg %}
+<div class="alert alert-danger">
+  <i class="bi bi-exclamation-triangle me-2"></i>{{ error_msg }}
+</div>
+{% endif %}
+
+<!-- 행사 목록 -->
+<div class="card">
+  <div class="card-body p-0" style="overflow-x:auto;">
+    <table class="table table-hover mb-0" style="table-layout:fixed;min-width:1100px;">
+      <colgroup>
+        <col style="width:70px;">
+        <col style="width:320px;">
+        <col style="width:100px;">
+        <col style="width:100px;">
+        <col style="width:360px;">
+        <col style="width:150px;">
+      </colgroup>
+      <thead class="table-light">
+        <tr>
+          <th>구분</th>
+          <th>행사명</th>
+          <th>시작일</th>
+          <th>종료일</th>
+          <th>장소</th>
+          <th>문의</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for ev in events %}
+        <tr>
+          <td style="font-size:12px;font-weight:600;color:#1e3a5f;white-space:nowrap;text-align:center;overflow:hidden;text-overflow:ellipsis;">
+            {{ ev.region if ev.region else '' }}
+          </td>
+          <td style="overflow:hidden;">
+            <div class="d-flex align-items-center gap-2">
+              {% if ev.image %}
+                <img src="{{ ev.image }}" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:4px;flex-shrink:0;">
+              {% else %}
+                <i class="bi bi-image text-muted" style="width:36px;text-align:center;flex-shrink:0;"></i>
+              {% endif %}
+              <span style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ ev.title }}</span>
+            </div>
+          </td>
+          <td style="font-size:12px;white-space:nowrap;">
+            {{ ev.start_date[:4] + '.' + ev.start_date[4:6] + '.' + ev.start_date[6:] if ev.start_date|length == 8 else ev.start_date }}
+          </td>
+          <td style="font-size:12px;white-space:nowrap;">
+            {{ ev.end_date[:4] + '.' + ev.end_date[4:6] + '.' + ev.end_date[6:] if ev.end_date|length == 8 else ev.end_date }}
+          </td>
+          <td style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            {% set search_q = ev.region if ev.region else ev.location %}
+            <a href="#" onclick="openHomeModal('{{ ev.title | e }}', '{{ ev.region | e }}', '{{ search_q | urlencode }}'); return false;"
+               title="근처 숙소 보기"
+               style="color:inherit;text-decoration:none;border-bottom:1px dashed #f06;cursor:pointer;">
+              {{ ev.location }}<i class="bi bi-house-heart ms-1" style="font-size:10px;color:#f06;"></i>
+            </a>
+          </td>
+          <td style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ ev.tel }}</td>
+        </tr>
+      {% else %}
+        <tr>
+          <td colspan="6" class="text-center text-muted py-5">
+            {% if error_msg %}
+              API 키를 확인해주세요.
+            {% else %}
+              조회된 행사가 없습니다.
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 페이지네이션 -->
+{% if total_pages > 1 %}
+{% set block_size = 10 %}
+{% set block_start = (((page - 1) // block_size) * block_size) + 1 %}
+{% set block_end = [block_start + block_size - 1, total_pages]|min %}
+<nav class="mt-3 d-flex justify-content-center">
+  <ul class="pagination pagination-sm mb-0">
+    {% if page > 1 %}
+    <li class="page-item">
+      <a class="page-link" href="?page={{ page-1 }}&area_code={{ area_code }}&search_month={{ search_month }}&keyword={{ keyword }}">이전</a>
+    </li>
+    {% endif %}
+    {% if block_start > 1 %}
+    <li class="page-item">
+      <a class="page-link" href="?page={{ block_start - 1 }}&area_code={{ area_code }}&search_month={{ search_month }}&keyword={{ keyword }}">&laquo;</a>
+    </li>
+    {% endif %}
+    {% for p in range(block_start, block_end + 1) %}
+    <li class="page-item {% if p == page %}active{% endif %}">
+      <a class="page-link" href="?page={{ p }}&area_code={{ area_code }}&search_month={{ search_month }}&keyword={{ keyword }}">{{ p }}</a>
+    </li>
+    {% endfor %}
+    {% if block_end < total_pages %}
+    <li class="page-item">
+      <a class="page-link" href="?page={{ block_end + 1 }}&area_code={{ area_code }}&search_month={{ search_month }}&keyword={{ keyword }}">&raquo;</a>
+    </li>
+    {% endif %}
+    {% if page < total_pages %}
+    <li class="page-item">
+      <a class="page-link" href="?page={{ page+1 }}&area_code={{ area_code }}&search_month={{ search_month }}&keyword={{ keyword }}">다음</a>
+    </li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+
+<!-- 숙소 매칭 모달 -->
+<div class="modal fade" id="homeModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius:16px;overflow:hidden;">
+      <div class="modal-header" style="background:#1e3a5f;color:#fff;border:none;">
+        <div>
+          <div class="fw-bold" id="modalEventTitle" style="font-size:15px;"></div>
+          <div style="font-size:12px;opacity:.7;margin-top:2px;">근처 등록된 숙소</div>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-0" id="modalHomeList"></div>
+      <div class="modal-footer" style="border:none;background:#f8f9fa;">
+        <a id="modalAirbnbLink" href="#" target="_blank" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-search me-1"></i>에어비앤비에서 더 찾기
+        </a>
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 예약 폼 모달 -->
+<div class="modal fade" id="bookingModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius:16px;overflow:hidden;">
+      <div class="modal-header" style="background:#28a444;color:#fff;border:none;">
+        <div>
+          <h6 class="modal-title fw-bold mb-0">🏠 숙박 예약 문의</h6>
+          <div id="bookingHomeName" style="font-size:12px;opacity:.8;margin-top:3px;"></div>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="bookingFormWrap">
+        <div class="text-muted mb-3" id="bookingHomeAddr" style="font-size:12px;">
+          <i class="bi bi-geo-alt me-1"></i>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" style="font-size:13px;">예약자명 *</label>
+          <input type="text" id="f_guest_name" class="form-control form-control-sm" placeholder="홍길동">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" style="font-size:13px;">전화번호 *</label>
+          <input type="tel" id="f_phone" class="form-control form-control-sm" placeholder="010-0000-0000">
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold" style="font-size:13px;">숙박인원 *</label>
+          <input type="number" id="f_num_guests" class="form-control form-control-sm" value="1" min="1">
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col">
+            <label class="form-label fw-semibold" style="font-size:13px;">체크인 *</label>
+            <input type="date" id="f_checkin" class="form-control form-control-sm">
+          </div>
+          <div class="col">
+            <label class="form-label fw-semibold" style="font-size:13px;">체크아웃 *</label>
+            <input type="date" id="f_checkout" class="form-control form-control-sm">
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold" style="font-size:13px;">요청사항</label>
+          <textarea id="f_notes" class="form-control form-control-sm" rows="2" placeholder="특별 요청사항이 있으면 입력해주세요"></textarea>
+        </div>
+        <div id="bookingError" class="text-danger mt-2" style="font-size:12px;display:none;"></div>
+      </div>
+      <!-- 완료 메시지 -->
+      <div id="bookingSuccess" style="display:none;padding:32px;text-align:center;">
+        <i class="bi bi-check-circle-fill" style="font-size:2.5rem;color:#28a444;"></i>
+        <div class="fw-bold mt-3" style="font-size:15px;">예약 요청이 접수됐습니다!</div>
+        <div class="text-muted mt-1" style="font-size:13px;">곧 연락드리겠습니다.</div>
+      </div>
+      <div class="modal-footer" style="border:none;" id="bookingFooter">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">취소</button>
+        <button type="button" class="btn btn-success btn-sm px-4" id="bookingSubmitBtn" onclick="submitBooking()">
+          <i class="bi bi-send me-1"></i>예약 요청 제출
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% block scripts %}
+<script>
+const HOMES = {{ homes_json | tojson }};
+
+function openHomeModal(eventTitle, region, airbnbQ) {
+  document.getElementById('modalEventTitle').textContent = eventTitle;
+  document.getElementById('modalAirbnbLink').href =
+    'https://www.airbnb.co.kr/s/' + airbnbQ + '/homes';
+
+  const matched = HOMES.filter(h =>
+    h.region && region && (h.region === region || region.includes(h.region) || h.region.includes(region))
+  );
+
+  const list = document.getElementById('modalHomeList');
+  if (matched.length === 0) {
+    list.innerHTML = `
+      <div class="text-center text-muted py-4">
+        <i class="bi bi-house-slash" style="font-size:2rem;opacity:.3;"></i>
+        <div class="mt-2" style="font-size:13px;">이 지역에 등록된 숙소가 없습니다.</div>
+      </div>`;
+  } else {
+    list.innerHTML = matched.map(h => `
+      <div style="padding:16px 20px;border-bottom:1px solid #f0f0f0;">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <div class="fw-bold" style="font-size:14px;color:#1e3a5f;">${h.name}</div>
+            <div class="text-muted mt-1" style="font-size:12px;">
+              <i class="bi bi-geo-alt me-1"></i>${h.address}
+            </div>
+            ${h.description ? `<div style="font-size:12px;color:#555;margin-top:4px;">${h.description}</div>` : ''}
+            <div class="d-flex gap-2 mt-2 flex-wrap">
+              ${h.max_guests ? `<span style="background:#f0f2f5;border-radius:20px;padding:2px 10px;font-size:11px;"><i class="bi bi-people me-1"></i>최대 ${h.max_guests}명</span>` : ''}
+              ${h.price_per_night ? `<span style="background:#f0f2f5;border-radius:20px;padding:2px 10px;font-size:11px;"><i class="bi bi-currency-won me-1"></i>${Number(h.price_per_night).toLocaleString()}원/박</span>` : ''}
+            </div>
+          </div>
+          <button class="btn btn-sm ms-2 flex-shrink-0"
+                  style="background:#1e3a5f;color:#fff;border-radius:20px;font-size:12px;white-space:nowrap;"
+                  onclick="openBooking(${h.id},'${h.name.replace(/'/g,"\\'")}','${h.address.replace(/'/g,"\\'")}')">
+            예약 문의
+          </button>
+        </div>
+      </div>`).join('');
+  }
+
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('homeModal')).show();
+}
+
+let _currentHomeId = null;
+
+function openBooking(homeId, name, addr) {
+  _currentHomeId = homeId;
+  document.getElementById('bookingHomeName').textContent = name;
+  document.getElementById('bookingHomeAddr').innerHTML = '<i class="bi bi-geo-alt me-1"></i>' + addr;
+
+  // 폼 초기화
+  ['f_guest_name','f_phone','f_notes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f_num_guests').value = 1;
+  document.getElementById('f_checkin').value = '';
+  document.getElementById('f_checkout').value = '';
+  document.getElementById('bookingError').style.display = 'none';
+  document.getElementById('bookingFormWrap').style.display = 'block';
+  document.getElementById('bookingSuccess').style.display = 'none';
+  document.getElementById('bookingFooter').style.display = 'flex';
+
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('homeModal')).hide();
+  setTimeout(() => {
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('bookingModal')).show();
+  }, 300);
+}
+
+async function submitBooking() {
+  const guest_name = document.getElementById('f_guest_name').value.trim();
+  const phone      = document.getElementById('f_phone').value.trim();
+  const num_guests = document.getElementById('f_num_guests').value;
+  const checkin    = document.getElementById('f_checkin').value;
+  const checkout   = document.getElementById('f_checkout').value;
+  const notes      = document.getElementById('f_notes').value.trim();
+  const errEl      = document.getElementById('bookingError');
+
+  if (!guest_name || !phone || !checkin || !checkout) {
+    errEl.textContent = '예약자명, 전화번호, 체크인/아웃 날짜는 필수입니다.';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (checkin >= checkout) {
+    errEl.textContent = '체크아웃은 체크인보다 늦어야 합니다.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  const btn = document.getElementById('bookingSubmitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>전송 중...';
+
+  try {
+    const res = await fetch('/booking/request', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({home_id: _currentHomeId, guest_name, phone, num_guests, checkin, checkout, notes})
+    });
+    const json = await res.json();
+    if (json.ok) {
+      document.getElementById('bookingFormWrap').style.display = 'none';
+      document.getElementById('bookingFooter').style.display = 'none';
+      document.getElementById('bookingSuccess').style.display = 'block';
+    } else {
+      errEl.textContent = json.msg;
+      errEl.style.display = 'block';
+    }
+  } catch(e) {
+    errEl.textContent = '전송 오류가 발생했습니다.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-send me-1"></i>예약 요청 제출';
+  }
+}
+</script>
+{% endblock %}
+{% endblock %}
